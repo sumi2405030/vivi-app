@@ -41,10 +41,11 @@ interface AssistantStageProps {
 
 const QUICK_PROMPTS = [
   '오늘 서울 날씨 알려줘',
+  'JWT가 뭐야?',
+  '지금 몇 시야?',
   '강남 맛집 찾아줘',
   '회의 감사 메일 답장 초안 써줘',
   '내일 오후 3시 팀 회의',
-  '우유 사기',
 ];
 
 const INTENT_LABELS: Record<string, string> = {
@@ -64,6 +65,7 @@ const INTENT_LABELS: Record<string, string> = {
   get_weather: '날씨 조회',
   web_search: '웹 · 맛집 검색',
   draft_email: '메일 답장 초안',
+  answer_question: '지식 · 질문 답변',
   chat_reply: '대화 응답',
   clarify: '추가 확인 질문',
 };
@@ -348,6 +350,45 @@ export function AssistantStage({
                 >
                   {copiedDraft ? '초안 복사 완료' : '메일 초안 복사하기'}
                 </button>
+              </div>
+            </div>
+          ) : activePlan.intent === 'answer_question' ? (
+            <div className="assistant-card__rich">
+              <p className="assistant-card__draft-subject">
+                주제: {String(activePlan.slots.topic ?? '')}
+              </p>
+              <p className="assistant-card__body">{String(activePlan.slots.answer ?? '')}</p>
+              <div className="assistant-card__actions">
+                {typeof activePlan.slots.search_url === 'string' && (
+                  <a
+                    className="assistant-card__btn assistant-card__link"
+                    href={activePlan.slots.search_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Google에서 더 보기
+                  </a>
+                )}
+                {typeof activePlan.slots.naver_url === 'string' && (
+                  <a
+                    className="assistant-card__btn assistant-card__link"
+                    href={activePlan.slots.naver_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Naver에서 더 보기
+                  </a>
+                )}
+                {typeof activePlan.slots.wiki_url === 'string' && (
+                  <a
+                    className="assistant-card__btn assistant-card__link"
+                    href={activePlan.slots.wiki_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    위키백과 보기
+                  </a>
+                )}
               </div>
             </div>
           ) : activePlan.intent === 'chat_reply' ? null : (

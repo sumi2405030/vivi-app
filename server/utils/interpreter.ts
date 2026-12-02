@@ -1,3 +1,5 @@
+import { answerKnowledgeQuestion, isQuestionInput } from './knowledge.js';
+
 export type PlanRiskLevel = 'low' | 'medium' | 'high';
 export type PlanStatus =
   | 'clarifying'
@@ -593,6 +595,55 @@ export function interpretCommand(
         status: 'awaiting_approval',
       },
       reply_text: `'${title}' 일정 등록 계획을 준비했습니다. 승인하시면 등록됩니다.`,
+    };
+  }
+
+  // 6-B. 할 일 단순 조회는 질문 Q&A보다 우선 처리
+  const hasExplicitTaskWord = /(할\s*일|투두)/.test(text);
+  if (hasExplicitTaskWord && isReadListQuery(text)) {
+    return {
+      kind: 'plan',
+      plan: {
+        id: planId,
+        intent: 'list_tasks',
+        slots: {},
+        steps: [{ order: 1, action: 'tasks.list', description: '할 일 목록을 조회합니다.' }],
+        requires_approval: false,
+        risk_level: 'low',
+        status: 'completed',
+      },
+      reply_text: '할 일 목록을 확인하실 수 있습니다.',
+    };
+  }
+
+  // 6-C. 모르는 개념 · 시간 · 계산 · 단위 변환 질문 (규칙 기반 Q&A -> 바로 실행)
+  if (isQuestionInput(text)) {
+    const qa = answerKnowledgeQuestion(text, now);
+    return {
+      kind: 'plan',
+      plan: {
+        id: planId,
+        intent: 'answer_question',
+        slots: {
+          topic: qa.topic,
+          answer: qa.answer,
+          matched: qa.matched,
+          search_url: qa.searchUrl,
+          naver_url: qa.naverUrl,
+          wiki_url: qa.wikiUrl,
+        },
+        steps: [
+          {
+            order: 1,
+            action: 'knowledge.answer',
+            description: `'${qa.topic}' 질문에 대한 설명을 제공합니다.`,
+          },
+        ],
+        requires_approval: false,
+        risk_level: 'low',
+        status: 'completed',
+      },
+      reply_text: qa.answer,
     };
   }
 
