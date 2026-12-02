@@ -1,0 +1,79 @@
+:root {
+  color-scheme: dark;
+
+  /* 지정 색상 토큰 (WCAG AA 4.5:1 이상 조합) */
+  --bg: #0B1020;
+  --surface: #151B2E;
+  --text: #E8ECF8;
+  --state-idle: #7DD3FC;
+  --state-listen: #FDE68A;
+  --state-think: #C4B5FD;
+  --state-approve: #F9A8D4;
+  --state-done: #86EFAC;
+  --state-alert: #FCA5A5;
+
+  /* 글꼴 토큰 (OFL: Noto Sans KR, Space Grotesk) */
+  --font-sans: 'Noto Sans KR', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Space Grotesk', 'Noto Sans KR', sans-serif;
+
+  /* 파생 경계·글로우 토큰 (색상 토큰 참조 전용) */
+  --border-subtle: color-mix(in srgb, var(--text) 20%, transparent);
+  --state-current: var(--state-idle);
+  --state-glow: color-mix(in srgb, var(--state-current) 28%, transparent);
+  --state-ring: color-mix(in srgb, var(--state-current) 55%, transparent);
+
+  /* 상태 기반 오브 움직임 토큰 */
+  --orb-animation-name: orb-breathe;
+  --orb-animation-duration: 4.8s;
+  --orb-animation-timing: ease-in-out;
+  --orb-transition-duration: 280ms;
+  --starfield-animation-name: starfield-twinkle;
+}
+
+/* 02_design.md 상태 기계와 토큰 연결 */
+[data-vivi-state='idle'] {
+  --state-current: var(--state-idle);
+  --orb-animation-name: orb-breathe;
+  --orb-animation-duration: 4.8s;
+}
+
+[data-vivi-state='listen'] {
+  --state-current: var(--state-listen);
+  --orb-animation-name: orb-listen-pulse;
+  --orb-animation-duration: 1.5s;
+}
+
+[data-vivi-state='think'] {
+  --state-current: var(--state-think);
+  --orb-animation-name: orb-think-orbit;
+  --orb-animation-duration: 2.4s;
+}
+
+[data-vivi-state='approve'] {
+  --state-current: var(--state-approve);
+  --orb-animation-name: orb-approve-hold;
+  --orb-animation-duration: 2s;
+}
+
+[data-vivi-state='done'] {
+  --state-current: var(--state-done);
+  --orb-animation-name: orb-done-settle;
+  --orb-animation-duration: 1.4s;
+}
+
+[data-vivi-state='alert'] {
+  --state-current: var(--state-alert);
+  --orb-animation-name: orb-alert-signal;
+  --orb-animation-duration: 1.2s;
+}
+
+/* 움직임 감소 설정 시 모든 모션을 멈추고 색 변화만 유지 */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-vivi-state] {
+    --orb-animation-name: none;
+    --orb-animation-duration: 0s;
+    --orb-transition-duration: 0ms;
+    --starfield-animation-name: none;
+  }
+}

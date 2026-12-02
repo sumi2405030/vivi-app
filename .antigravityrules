@@ -1,0 +1,20 @@
+# 프로젝트 규칙 (.antigravityrules)
+
+1. 스택: 프런트 Vite + React + TypeScript, 백엔드 Node.js + Express, DB PostgreSQL(Neon), 인증 bcrypt + JWT(httpOnly 쿠키)
+   - 음성: 브라우저 Web Speech API (키 불필요)
+   - 제스처 · 얼굴 감지: @mediapipe/tasks-vision (Apache 2.0)
+   - 실시간: Server-Sent Events (SSE)
+   - 외부 API: Open-Meteo 만 사용
+2. 모든 작업 전에 `docs/01_requirements.md`, `docs/02_design.md`, `docs/03_contract.md` 를 먼저 읽는다.
+3. `docs/03_contract.md` 에 없는 API 필드나 경로를 임의로 만들지 않는다.
+4. 비밀번호 원문, API 키, DB 주소, JWT 비밀키를 코드 · 로그 · 응답 · 문서에 쓰지 않는다. 환경 변수로만 읽는다.
+5. 실제 개인정보를 넣는 예시나 시드 데이터를 만들지 않는다. 이메일은 `@example.com` 만 쓴다.
+6. 사용자 데이터 쿼리에는 항상 현재 로그인 사용자의 `user_id` 조건을 붙인다 (서버에서 검증).
+7. 카메라 영상은 브라우저 안에서만 처리한다. 서버 전송 · 파일 저장 · 화면 캡처 저장 금지.
+   - 얼굴 인식 · 감정 분석 · 나이 · 성별 추정 금지. 얼굴 존재 여부만 판단한다.
+8. 손 제스처 좌표와 얼굴 감지 결과를 저장하거나 로그에 남기지 않는다.
+9. 색은 디자인 토큰 이름(`--state-*`, `--surface-*` 등)만 쓴다. 값을 직접 쓰지 않는다. 명암비 4.5:1 이상.
+10. 움직임은 `prefers-reduced-motion` 을 존중한다.
+11. 명세에 없는 기능은 만들지 않는다. 모호하면 코드를 쓰지 말고 질문한다.
+12. 한 번에 한 증분만 구현한다. 끝나면 완료 기준별 결과를 표로 보고한다.
+13. 한국어 UI, 존댓말 안내 문구.

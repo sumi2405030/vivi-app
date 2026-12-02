@@ -1,0 +1,53 @@
+{
+  "name": "vivi-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:client": "vite",
+    "build": "tsc -b && vite build && tsc -p tsconfig.server.json --noEmit false --outDir dist-server",
+    "start": "node dist-server/index.js",
+    "preview": "vite preview",
+    "db:init": "tsx server/db/init.ts",
+    "test:auth": "tsx --test tests/auth.test.ts",
+    "test:isolation": "tsx --test tests/isolation.test.ts",
+    "test:interpret": "tsx --test tests/interpret_crud.test.ts",
+    "test:voice": "tsx --test tests/voice.test.ts",
+    "test:execute": "tsx --test tests/execute.test.ts",
+    "test:sse": "tsx --test tests/sse.test.ts",
+    "test:weather": "tsx --test tests/weather.test.ts",
+    "test:gesture": "tsx --test tests/gesture.test.ts",
+    "test:face": "tsx --test tests/face_presence.test.ts",
+    "test:decisions": "tsx --test tests/decisions_kpt.test.ts",
+    "test": "tsx --test tests/auth.test.ts tests/isolation.test.ts tests/interpret_crud.test.ts tests/voice.test.ts tests/execute.test.ts tests/sse.test.ts tests/weather.test.ts tests/gesture.test.ts tests/face_presence.test.ts tests/decisions_kpt.test.ts"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.21",
+    "bcrypt": "^5.1.1",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^5.0.2",
+    "@types/cookie-parser": "^1.4.7",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "pg-mem": "^3.0.3",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}

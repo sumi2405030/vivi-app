@@ -1,0 +1,174 @@
+.orb-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  text-align: center;
+  padding: 2rem 1rem;
+}
+
+.orb-shell {
+  position: relative;
+  width: clamp(11rem, 24vw, 15rem);
+  height: clamp(11rem, 24vw, 15rem);
+  display: grid;
+  place-items: center;
+}
+
+.orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--state-ring);
+  box-shadow: 0 0 36px var(--state-glow);
+  transition:
+    border-color var(--orb-transition-duration) ease,
+    box-shadow var(--orb-transition-duration) ease;
+}
+
+.orb-ring--outer {
+  inset: -0.9rem;
+  border-style: dashed;
+  border-width: 1px;
+  opacity: 0.7;
+  animation-name: var(--orb-animation-name);
+  animation-duration: var(--orb-animation-duration);
+  animation-timing-function: var(--orb-animation-timing);
+  animation-iteration-count: infinite;
+}
+
+.orb-core {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 30%,
+    var(--text) 0%,
+    var(--state-current) 45%,
+    color-mix(in srgb, var(--state-current) 45%, var(--surface)) 100%
+  );
+  box-shadow:
+    0 0 42px var(--state-glow),
+    inset 0 0 18px color-mix(in srgb, var(--bg) 40%, transparent);
+  animation-name: var(--orb-animation-name);
+  animation-duration: var(--orb-animation-duration);
+  animation-timing-function: var(--orb-animation-timing);
+  animation-iteration-count: infinite;
+  transition:
+    background var(--orb-transition-duration) ease,
+    box-shadow var(--orb-transition-duration) ease;
+}
+
+.orb-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 28rem;
+}
+
+.orb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.875rem;
+  border-radius: 9999px;
+  background-color: var(--surface);
+  border: 1px solid var(--state-current);
+  color: var(--state-current);
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition:
+    color var(--orb-transition-duration) ease,
+    border-color var(--orb-transition-duration) ease;
+}
+
+.orb-badge__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--state-current);
+}
+
+.orb-prompt {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* 상태별 키프레임: prefers-reduced-motion 시 tokens.css에서 --orb-animation-name: none 으로 비활성화 */
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes orb-listen-pulse {
+  0%,
+  100% {
+    transform: scale(0.98);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes orb-think-orbit {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.05);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes orb-approve-hold {
+  0%,
+  100% {
+    transform: scale(1.02);
+  }
+  50% {
+    transform: scale(1.09);
+  }
+}
+
+@keyframes orb-done-settle {
+  0% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes orb-alert-signal {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-core,
+  .orb-ring--outer {
+    animation: none;
+    transform: none;
+  }
+}

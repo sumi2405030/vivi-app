@@ -1,0 +1,46 @@
+.gesture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1.25rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+
+.gesture-bar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.gesture-bar__icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.gesture-bar__icon--approve {
+  color: var(--state-done);
+}
+
+.gesture-bar__icon--reject {
+  color: var(--state-alert);
+}
+
+.gesture-bar__icon--cancel {
+  color: var(--state-listen);
+}
+
+.gesture-bar__icon--next {
+  color: var(--state-idle);
+}
+
+.gesture-bar__note {
+  color: var(--state-think);
+  font-weight: 500;
+}

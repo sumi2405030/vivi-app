@@ -1,0 +1,130 @@
+.auth-panel {
+  width: 100%;
+  max-width: 26rem;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.25rem;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.auth-panel__tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  background-color: var(--bg);
+  padding: 0.375rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border-subtle);
+}
+
+.auth-panel__tab {
+  min-height: 2.5rem;
+  border: none;
+  border-radius: 0.625rem;
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--orb-transition-duration) ease,
+    color var(--orb-transition-duration) ease;
+}
+
+.auth-panel__tab--active {
+  background-color: var(--state-idle);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.auth-panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.auth-panel__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.auth-panel__subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--state-idle);
+}
+
+.auth-panel__form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.auth-panel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.auth-panel__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-panel__input {
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 0.9375rem;
+}
+
+.auth-panel__input::placeholder {
+  color: var(--state-idle);
+  opacity: 1;
+}
+
+.auth-panel__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--state-think);
+}
+
+.auth-panel__error {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background-color: var(--bg);
+  border: 1px solid var(--state-alert);
+  color: var(--state-alert);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.auth-panel__submit {
+  min-height: 3rem;
+  border: none;
+  border-radius: 0.875rem;
+  background-color: var(--state-current);
+  color: var(--bg);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--orb-transition-duration) ease;
+}
+
+.auth-panel__submit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}

@@ -1,0 +1,72 @@
+.consent-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: color-mix(in srgb, var(--bg) 82%, transparent);
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.consent-dialog {
+  width: 100%;
+  max-width: 28rem;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--state-idle);
+  border-radius: 1.25rem;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.consent-dialog__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.consent-dialog__list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.consent-dialog__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--state-idle);
+}
+
+.consent-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.consent-dialog__btn {
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.consent-dialog__btn--confirm {
+  background-color: var(--state-done);
+  border-color: var(--state-done);
+  color: var(--bg);
+  font-weight: 700;
+}
