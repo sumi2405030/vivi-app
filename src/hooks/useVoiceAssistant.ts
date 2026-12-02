@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelKoreanSpeech,
   getDefaultVoiceHost,
@@ -36,7 +36,7 @@ export function useVoiceAssistant({
   voiceBlocked = false,
   host,
 }: UseVoiceAssistantOptions): UseVoiceAssistantReturn {
-  const resolvedHost = host ?? getDefaultVoiceHost();
+  const resolvedHost = useMemo(() => host ?? getDefaultVoiceHost(), [host]);
   const recognitionSupported = getSpeechRecognitionCtor(resolvedHost) !== null;
   const synthesisSupported = isSpeechSynthesisSupported(resolvedHost);
 

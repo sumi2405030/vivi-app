@@ -113,13 +113,19 @@ function normalizeObservedAt(rawTime: unknown, timezone: unknown): string {
 async function fetchJsonWithTimeout<T>(
   fetchFn: FetchLike,
   url: string,
-  signal: AbortSignal,
+  timeoutMs: number,
 ): Promise<T> {
-  const response = await fetchFn(url, { method: 'GET', signal });
-  if (!response.ok) {
-    throw new WeatherUnavailableError();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchFn(url, { method: 'GET', signal: controller.signal });
+    if (!response.ok) {
+      throw new WeatherUnavailableError();
+    }
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timer);
   }
-  return (await response.json()) as T;
 }
 
 export interface WeatherService {
@@ -147,16 +153,9 @@ export function createWeatherService(options?: {
         return { ...cached.data, cached: true };
       }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-
       try {
         const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(queryCity)}&count=1&language=ko`;
-        const geo = await fetchJsonWithTimeout<GeocodingResponse>(
-          fetchFn,
-          geoUrl,
-          controller.signal,
-        );
+        const geo = await fetchJsonWithTimeout<GeocodingResponse>(fetchFn, geoUrl, timeoutMs);
 
         const first = Array.isArray(geo.results) ? geo.results[0] : undefined;
         if (
@@ -173,7 +172,7 @@ export function createWeatherService(options?: {
         const forecast = await fetchJsonWithTimeout<ForecastResponse>(
           fetchFn,
           forecastUrl,
-          controller.signal,
+          timeoutMs,
         );
 
         const current = forecast.current;
@@ -207,8 +206,6 @@ export function createWeatherService(options?: {
         throw new WeatherUnavailableError(
           '날씨 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
         );
-      } finally {
-        clearTimeout(timer);
       }
     },
   };

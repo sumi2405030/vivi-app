@@ -121,21 +121,7 @@ export function useHandGesture({
     };
   }, [stopCamera]);
 
-  const startCamera = useCallback(async () => {
-    if (cameraLoading || cameraActive) return;
-
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      setCameraError('현재 브라우저는 카메라를 지원하지 않습니다. 버튼·음성으로 이용해 주세요.');
-      return;
-    }
-
-    setCameraLoading(true);
-    setCameraError(null);
-
+  const ensureModelsLoaded = useCallback(async () => {
     try {
       const vision = await FilesetResolver.forVisionTasks(LOCAL_WASM_PATH);
 
@@ -149,7 +135,7 @@ export function useHandGesture({
             numHands: 1,
           });
         } catch {
-          // 제스처 모델 초기화 실패 시에도 앱을 멈추지 않음
+          // 제스처 모델 초기화 실패 시에도 카메라 및 다른 기능을 멈추지 않음
         }
       }
 
@@ -167,7 +153,116 @@ export function useHandGesture({
           setCameraError('얼굴 존재 감지를 초기화하지 못했으나 다른 기능은 정상 동작합니다.');
         }
       }
+    } catch {
+      setCameraError('제스처·얼굴 인식 모델을 불러오지 못했으나 버튼·음성으로 정상 이용하실 수 있습니다.');
+    }
+  }, []);
 
+  // <video> 요소가 실제로 DOM에 마운트된 뒤 스트림을 연결하고 프레임 감지를 시작합니다.
+  useEffect(() => {
+    if (!cameraActive) {
+      return;
+    }
+
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (!video || !stream) {
+      return;
+    }
+
+    let cancelled = false;
+    video.srcObject = stream;
+    void video.play().catch(() => {
+      // 자동재생 예외 무시
+    });
+
+    let lastVideoTime = -1;
+
+    const detectFrame = () => {
+      if (cancelled) {
+        return;
+      }
+      const currentVideo = videoRef.current;
+      if (!currentVideo || !streamRef.current) {
+        return;
+      }
+
+      if (currentVideo.readyState >= 2 && currentVideo.currentTime !== lastVideoTime) {
+        lastVideoTime = currentVideo.currentTime;
+        const nowMs = performance.now();
+
+        // 1. 얼굴 존재 여부만 판단 (좌표·이미지·식별·표정·나이·성별 미사용/미저장)
+        let maskedNow = false;
+        if (awayEnabledRef.current && faceDetectorRef.current) {
+          try {
+            const faceResult = faceDetectorRef.current.detectForVideo(currentVideo, nowMs);
+            const facePresent = (faceResult.detections?.length ?? 0) > 0;
+            const faceTick = faceMachineRef.current.tick(facePresent, nowMs);
+
+            maskedNow = faceTick.isMasked;
+            setFaceState(faceTick.state);
+            setIsMasked(faceTick.isMasked);
+            setAbsentSeconds(faceTick.absentSeconds);
+
+            if (faceTick.justMasked) {
+              onAwayMaskedRef.current?.();
+            }
+          } catch {
+            // 감지 실패 시 앱을 멈추지 않고 안전하게 정상 표시 유지
+          }
+        }
+
+        // 2. 손 제스처 감지 (자리 이탈 가림 중에는 제스처 동작 차단)
+        if (!maskedNow && handLandmarkerRef.current) {
+          try {
+            const handResult = handLandmarkerRef.current.detectForVideo(currentVideo, nowMs);
+            const detected = classifyHandGesture(handResult.landmarks);
+            const tick = gestureMachineRef.current.tick(detected, nowMs);
+
+            setGestureState(tick.state);
+            setCandidateGesture(tick.candidateGesture);
+            setHoldProgressPct(tick.holdProgressPct);
+
+            if (tick.confirmedGesture) {
+              onGestureRef.current(tick.confirmedGesture);
+            }
+          } catch {
+            // 제스처 감지 실패 시 앱을 멈추지 않음
+          }
+        }
+      }
+
+      rafRef.current = requestAnimationFrame(detectFrame);
+    };
+
+    rafRef.current = requestAnimationFrame(detectFrame);
+
+    return () => {
+      cancelled = true;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [cameraActive]);
+
+  const startCamera = useCallback(async () => {
+    if (cameraLoading || cameraActive) return;
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      setCameraError('현재 브라우저는 카메라를 지원하지 않거나 HTTPS 보안 연결이 아닙니다. 버튼·음성으로 이용해 주세요.');
+      return;
+    }
+
+    setCameraLoading(true);
+    setCameraError(null);
+
+    try {
+      // 사용자 클릭 컨텍스트 안에서 즉시 카메라 권한을 요청합니다.
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false,
@@ -177,81 +272,15 @@ export function useHandGesture({
       setCameraActive(true);
       setCameraLoading(false);
 
-      requestAnimationFrame(async () => {
-        const video = videoRef.current;
-        if (!video || !streamRef.current) return;
-        video.srcObject = streamRef.current;
-        try {
-          await video.play();
-        } catch {
-          // 자동재생 예외 무시
-        }
-
-        let lastVideoTime = -1;
-
-        const detectFrame = () => {
-          const currentVideo = videoRef.current;
-          if (!currentVideo || !streamRef.current) {
-            return;
-          }
-
-          if (currentVideo.readyState >= 2 && currentVideo.currentTime !== lastVideoTime) {
-            lastVideoTime = currentVideo.currentTime;
-            const nowMs = performance.now();
-
-            // 1. 얼굴 존재 여부만 판단 (좌표·이미지·식별·표정·나이·성별 미사용/미저장)
-            let maskedNow = false;
-            if (awayEnabledRef.current && faceDetectorRef.current) {
-              try {
-                const faceResult = faceDetectorRef.current.detectForVideo(currentVideo, nowMs);
-                const facePresent = (faceResult.detections?.length ?? 0) > 0;
-                const faceTick = faceMachineRef.current.tick(facePresent, nowMs);
-
-                maskedNow = faceTick.isMasked;
-                setFaceState(faceTick.state);
-                setIsMasked(faceTick.isMasked);
-                setAbsentSeconds(faceTick.absentSeconds);
-
-                if (faceTick.justMasked) {
-                  onAwayMaskedRef.current?.();
-                }
-              } catch {
-                // 감지 실패 시 앱을 멈추지 않고 안전하게 정상 표시 유지
-              }
-            }
-
-            // 2. 손 제스처 감지 (자리 이탈 가림 중에는 제스처 동작 차단)
-            if (!maskedNow && handLandmarkerRef.current) {
-              try {
-                const handResult = handLandmarkerRef.current.detectForVideo(currentVideo, nowMs);
-                const detected = classifyHandGesture(handResult.landmarks);
-                const tick = gestureMachineRef.current.tick(detected, nowMs);
-
-                setGestureState(tick.state);
-                setCandidateGesture(tick.candidateGesture);
-                setHoldProgressPct(tick.holdProgressPct);
-
-                if (tick.confirmedGesture) {
-                  onGestureRef.current(tick.confirmedGesture);
-                }
-              } catch {
-                // 제스처 감지 실패 시 앱을 멈추지 않음
-              }
-            }
-          }
-
-          rafRef.current = requestAnimationFrame(detectFrame);
-        };
-
-        rafRef.current = requestAnimationFrame(detectFrame);
-      });
+      // 비전 모델은 카메라 화면 표시를 막지 않고 백그라운드로 초기화합니다.
+      void ensureModelsLoaded();
     } catch {
       stopCamera();
       setCameraError(
         '카메라 권한이 거부되었거나 장치를 사용할 수 없습니다. 버튼과 음성 명령으로 동일하게 제어하실 수 있습니다.',
       );
     }
-  }, [cameraActive, cameraLoading, stopCamera]);
+  }, [cameraActive, cameraLoading, ensureModelsLoaded, stopCamera]);
 
   return {
     cameraActive,
