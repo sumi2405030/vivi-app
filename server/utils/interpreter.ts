@@ -48,6 +48,14 @@ const UNSUPPORTED_KEYWORDS = [
   '얼굴 인식',
   '감정 분석',
   '자비스 로고',
+  '폴더 열',
+  '폴더를 열',
+  '화면 캡처',
+  '대신 눌러',
+  '직접 눌러',
+  '화자 식별',
+  '동영상 만들',
+  '영상 만들',
 ];
 
 const VAGUE_PRONOUNS = ['그거', '이거', '저거', '그것', '이것', '저것', '아까', '뭔가', '아무거나'];
@@ -60,10 +68,6 @@ const STANDALONE_VAGUE = new Set([
   '알려줘',
   '보여 줘',
   '보여줘',
-  '도와줘',
-  '도와 줘',
-  '안녕',
-  '안녕하세요',
   '일정',
   '할 일',
   '할일',
@@ -244,13 +248,45 @@ export function interpretCommand(
     };
   }
 
-  // 1. Won't 범위 거절
+  // 1. Won't 및 브라우저 보안 제약 범위 거절
   if (UNSUPPORTED_KEYWORDS.some((keyword) => text.includes(keyword))) {
+    const isBrowserLimit = /(폴더|화면 캡처|대신 눌러|직접 눌러|화자 식별|동영상|영상 만들)/.test(
+      text,
+    );
     return {
       kind: 'error',
       status: 403,
       code: 'UNSUPPORTED_COMMAND',
-      message: '요청하신 기능은 현재 지원하지 않습니다.',
+      message: isBrowserLimit
+        ? '요청하신 기능은 웹 브라우저 보안 및 프로젝트 정책상 지원하지 않습니다. 대신 웹 검색·일정·할 일·메모·날씨·메일 답장 초안을 이용해 주세요.'
+        : '요청하신 기능은 현재 지원하지 않습니다.',
+    };
+  }
+
+  // 1-B. 인사 · 호출 · 도움말 (대화형 즉시 응답)
+  if (
+    /^(비비야?|안녕|안녕하세요|하이|헬로|고마워|고맙습니다|감사해|감사합니다|도와\s*줘|도움말|뭐\s*할\s*수\s*있|기능\s*알려)/.test(
+      text,
+    )
+  ) {
+    const reply =
+      /(고마워|고맙|감사)/.test(text)
+        ? '도움이 되셨다니 기쁩니다. 필요한 일정이나 검색, 메일 초안이 있으시면 언제든 말씀해 주세요.'
+        : /(도와|도움말|뭐\s*할\s*수|기능)/.test(text)
+          ? '일정·할 일·메모 관리, 실시간 날씨 조회, 웹·맛집 검색, 정중한 메일 답장 초안 작성, 주간 KPT 회고 정리를 도와드릴 수 있습니다. 예: "내일 오후 3시 팀 회의", "강남 맛집 찾아줘", "회의 감사 메일 답장 초안 써줘"'
+          : '안녕하세요, 비비입니다. 무엇을 도와드릴까요? 일정 등록, 날씨 조회, 맛집 검색, 메일 답장 초안 등을 말씀해 주세요.';
+    return {
+      kind: 'plan',
+      plan: {
+        id: planId,
+        intent: 'chat_reply',
+        slots: { text },
+        steps: [{ order: 1, action: 'assistant.reply', description: '대화형 안내 응답을 표시합니다.' }],
+        requires_approval: false,
+        risk_level: 'low',
+        status: 'completed',
+      },
+      reply_text: reply,
     };
   }
 
@@ -264,6 +300,77 @@ export function interpretCommand(
       text,
       '어떤 대상이나 내용인지 구체적으로 알려 주시겠어요? (예: 내일 오후 3시 치과 예약)',
     );
+  }
+
+  // 2-B. 메일 답장 초안 작성 (규칙 기반 템플릿 생성 -> 바로 실행)
+  if (/(메일|이메일).*(답장|초안|작성|써)|답장\s*초안/.test(text)) {
+    const topic = text
+      .replace(/(메일|이메일|답장|초안|작성해\s*줘|작성해줘|작성|써\s*줘|써줘|만들어\s*줘|만들어줘|부탁해|해\s*줘|해줘)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const subjectTopic = topic || '문의 주신 건';
+    const subject = `Re: ${subjectTopic} 관련 회신드립니다`;
+    const body = [
+      '안녕하세요, 보내주신 메일 잘 받았습니다.',
+      '',
+      `${subjectTopic} 관련하여 안내해 주신 내용을 확인했습니다.`,
+      '요청하신 사항을 정리하여 회신드리며, 추가로 확인이 필요한 부분이 있으시면 편하게 말씀해 주세요.',
+      '',
+      '감사합니다.',
+    ].join('\n');
+
+    return {
+      kind: 'plan',
+      plan: {
+        id: planId,
+        intent: 'draft_email',
+        slots: { topic: subjectTopic, subject, body },
+        steps: [
+          {
+            order: 1,
+            action: 'email.draft',
+            description: `'${subjectTopic}' 주제로 한국어 존댓말 메일 답장 초안을 생성합니다.`,
+          },
+        ],
+        requires_approval: false,
+        risk_level: 'low',
+        status: 'completed',
+      },
+      reply_text: `'${subjectTopic}'에 대한 메일 답장 초안을 작성했습니다. 아래 카드에서 내용을 복사해 사용해 주세요.`,
+    };
+  }
+
+  // 2-C. 웹 검색 · 맛집 찾기 (외부 API 미호출, 브라우저 검색 링크 제공)
+  const isRestaurantQuery = /(맛집|식당|카페).*(찾아|검색|추천|알려|어디)|맛집/.test(text);
+  const isWebSearchQuery = /(검색해|검색|찾아\s*줘|찾아줘|알아봐)/.test(text) && !/(일정|할\s*일|메모|날씨)/.test(text);
+  if (isRestaurantQuery || isWebSearchQuery) {
+    const cleanedQuery = text
+      .replace(/(구글에서|네이버에서|인터넷에서|웹에서|검색해\s*줘|검색해줘|검색|찾아\s*줘|찾아줘|추천해\s*줘|추천해줘|추천|알려\s*줘|알려줘|알아봐\s*줘|알아봐줘|알아봐)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const query = cleanedQuery || (isRestaurantQuery ? '근처 맛집' : text);
+    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+    const naverUrl = `https://search.naver.com/search.naver?query=${encodeURIComponent(query)}`;
+
+    return {
+      kind: 'plan',
+      plan: {
+        id: planId,
+        intent: 'web_search',
+        slots: { query, search_url: searchUrl, naver_url: naverUrl },
+        steps: [
+          {
+            order: 1,
+            action: 'browser.search',
+            description: `'${query}' 검색 결과 링크를 준비합니다.`,
+          },
+        ],
+        requires_approval: false,
+        risk_level: 'low',
+        status: 'completed',
+      },
+      reply_text: `'${query}' 검색 결과를 준비했습니다. 아래 버튼을 눌러 바로 확인해 보세요.`,
+    };
   }
 
   // 3. 메모 유형 (수정/삭제/완료 명령이 아닌 경우)

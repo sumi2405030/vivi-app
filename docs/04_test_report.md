@@ -354,3 +354,21 @@
 | `PERSIST-01` | `로그인됨`, 할 일·메모(500자 포함)·일정·결정 일지·실행 로그 생성 완료 | 새로 고침 시뮬레이션 (`GET /api/auth/me` + 5종 목록 API 재조회) | 세션 유지(`200`) 및 생성한 5종 데이터 모두 DB에서 동일하게 조회 | 통과 | `interpret_crud.test.ts` L185-250 및 QA 프로브 `PERSIST-REFRESH-RELOGIN` 통과 |
 | `PERSIST-02` | `PERSIST-01` 데이터 생성 완료 | `POST /api/auth/logout` 후 동일 계정으로 `POST /api/auth/login` 재로그인 → 5종 데이터 및 `GET /api/decisions/kpt-draft` 조회 | 재로그인 성공(`200`) 및 기존 5종 데이터·주간 KPT 초안 근거 기록 모두 유지 | 통과 | QA 프로브 `PERSIST-REFRESH-RELOGIN` 통과 (`tasks=2, memos=2, events=1, decisions=1, logs=2, kpt_sources=3`) |
 | `PERSIST-03` | 브라우저에서 로그인 후 데이터 생성 및 새로 고침 / 재로그인 | 실제 브라우저 `F5` 새로 고침 및 로그아웃→재로그인 E2E 확인 | `TimelinePanel` 5개 탭 데이터 유지 확인 (참고: `activePlan`·`messages`는 `App.tsx` 로컬 state이며 `GET /api/plans` 미존재로 새로 고침 시 UI에서 초기화됨) | 미실행 | 브라우저 E2E 미수행 (API·DB 레벨 영속성은 `PERSIST-01`, `PERSIST-02`로 검증 완료) |
+
+---
+
+## 4. 배포 후 확인
+
+- **배포 주소**: `https://vivi-app-rxhk.onrender.com` (Render Web Service + Neon PostgreSQL)
+- **확인 방식 및 한계**: 로컬 Chrome의 원격 디버깅(`chrome://inspect/#remote-debugging`)이 비활성 상태여서 브라우저 자동 제어 연결은 실패했습니다. 이에 따라 실제 배포된 HTTPS 서버에 직접 요청(쿠키·API·SSE 스트림·Neon DB)을 보내 P18 핵심 시나리오 1·3·4·8·10 및 배포 상태·날씨 API를 실측했고, 실패 항목과 브라우저 미접속 사실을 그대로 기록했습니다.
+
+| 시나리오 | 날짜 | 기기 | 브라우저 / 클라이언트 | 결과 | 실측 내용 (실패·특이사항 그대로 기록) |
+| :--- | :---: | :--- | :--- | :---: | :--- |
+| **시나리오 1** (상태 전이: 인증 · 명령 해석) | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **통과** | `POST /api/auth/signup` `201`(`HttpOnly`, `Secure` 쿠키 발급), 모호 명령 `"그거 해 줘"` → `clarifying` → 추가 답변 `"내일 오후 3시 치과 예약"` → `awaiting_approval`, 단순 조회 `"오늘 할 일 보여줘"` → `completed`, Won't `"구글 캘린더 연동해 줘"` → `403 UNSUPPORTED_COMMAND` 확인. *(특이사항: 1차 시험에서 `"배포확인 우유 사기"`처럼 `'확인'` 문자열이 포함된 생성 명령이 조회(`list_tasks`)로 오분류되는 규칙 파서 한계 관찰)* |
+| **시나리오 3** (권한: 비로그인 401 / 타 계정 404) | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **통과** | 비로그인 5종(`/api/tasks`, `/api/memos`, `/api/events`, `/api/stream`, `/api/weather?city=Seoul`) 모두 `401`. 계정 B 목록 조회 `0건`, 계정 A의 할 일(`id=3`)에 대한 계정 B의 `GET`·`PATCH`·`DELETE` 모두 `404` 반환 |
+| **시나리오 4** (승인: 미승인 0회 / 거절 후 불변 / 승인 후 1회) | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **통과** | 미승인(`approved: false`) 실행 `400`(실행 0회), 거절(`action: "reject"`) `200` 후 일정 `0건` 불변, 승인(`approved: true`) `200`으로 할 일 1건(`id=3`) 생성, 동일 `plan_id` 재실행 시도 `409` 차단 |
+| **시나리오 8** (실시간 SSE: 두 창 3초 이내 / 타 계정 미수신) | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **통과** | 계정 A의 2개 동시 `/api/stream` 연결 중 1번 창에서 할 일 생성 시 2번 창 수신 지연 **`401ms`**(< 3,000ms). 동시 연결된 계정 B 스트림 수신 이벤트 **`0건`** *(단, `DEF-07` 계획 카드 취소 동기화는 별도 미해소)* |
+| **시나리오 10** (새로 고침 · 재로그인 후 데이터 유지) | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **통과** | 새로 고침 시뮬레이션(`/api/auth/me` `200`), 로그아웃(`200`), 재로그인(`200`) 후 실제 **Neon PostgreSQL**에서 생성한 할 일 2건·실행 로그 2건 모두 유지 확인 |
+| **추가 확인 — 배포 기본 기동 및 정적 자산** | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **통과** | `GET /` `200`(`#root` HTML), `GET /api/health` `200`(`db: "connected"`), `/mediapipe/wasm/vision_wasm_internal.wasm` `200`(`application/wasm`), `/models/hand_landmarker.task` `200` |
+| **추가 확인 — 배포 환경 날씨 API** (`GET /api/weather?city=Seoul`) | 2026-12-02 | Windows PC | Node.js v22 HTTPS 클라이언트 | **실패** | 2회 연속 실행 모두 약 `963~1129ms` 만에 **`503 WEATHER_UNAVAILABLE`**(`"날씨 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."`) 반환. 타임아웃(5초) 이전 빠른 실패로 보아 Render 무료 공용 아웃바운드 IP에서 Open-Meteo 요청이 차단/레이트리밋(예: `429`)되는 것으로 추정 |
+| **추가 확인 — Chrome 브라우저 UI 자동 접속** | 2026-12-02 | Windows PC | Google Chrome (`chrome_devtools`) | **실패** | `DevToolsActivePort` 미발견(원격 디버깅 비활성)으로 자동 브라우저 접속 실패. 화면 렌더링·카메라·음성 UI 동작은 사용자 Chrome에서 직접 확인 필요 |

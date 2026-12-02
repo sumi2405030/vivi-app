@@ -5,6 +5,7 @@ interface InputBarProps {
   submitting: boolean;
   isClarifying: boolean;
   isListening: boolean;
+  wakeWordEnabled: boolean;
   recognitionSupported: boolean;
   micPermissionDenied: boolean;
   speakEnabled: boolean;
@@ -12,6 +13,7 @@ interface InputBarProps {
   validationMessage: string | null;
   onToggleListening: () => void;
   onStopListening: () => void;
+  onToggleWakeWord: () => void;
   onToggleSpeak: () => void;
   onSubmitCommand: (text: string) => Promise<void>;
 }
@@ -20,6 +22,7 @@ export function InputBar({
   submitting,
   isClarifying,
   isListening,
+  wakeWordEnabled,
   recognitionSupported,
   micPermissionDenied,
   speakEnabled,
@@ -27,6 +30,7 @@ export function InputBar({
   validationMessage,
   onToggleListening,
   onStopListening,
+  onToggleWakeWord,
   onToggleSpeak,
   onSubmitCommand,
 }: InputBarProps) {
@@ -85,6 +89,28 @@ export function InputBar({
         />
 
         <div className="input-bar__actions">
+          <button
+            type="button"
+            className={`input-bar__btn ${
+              wakeWordEnabled ? 'input-bar__btn--wake-on' : 'input-bar__btn--wake'
+            }`}
+            aria-pressed={wakeWordEnabled}
+            aria-label={wakeWordEnabled ? '호출어 비비야 대기 끄기' : '호출어 비비야 대기 켜기'}
+            disabled={micDisabled}
+            onClick={onToggleWakeWord}
+            title="켜 두면 '비비야'라고 부를 때 바로 깨어나 대답합니다"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+            {wakeWordEnabled ? '호출어 켜짐' : '"비비야" 대기'}
+          </button>
+
           <button
             type="button"
             className={`input-bar__btn ${

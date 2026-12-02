@@ -247,8 +247,16 @@ export function App() {
     },
   });
 
+  const handleWakeWord = useCallback(() => {
+    const wakeMsg = '네, 비비입니다. 무엇을 도와드릴까요?';
+    setInputNotice(null);
+    setMessages((prev) => [...prev, { id: `v_${Date.now()}`, sender: 'vivi', text: wakeMsg }]);
+    speakReplyRef.current(wakeMsg);
+  }, []);
+
   const voice = useVoiceAssistant({
     onTranscript: handleCommandSubmit,
+    onWakeWord: handleWakeWord,
     voiceBlocked: handGesture.isMasked,
   });
   speakReplyRef.current = voice.speakReply;
@@ -526,7 +534,9 @@ export function App() {
           ? '확인이 필요한 항목이 있습니다. 아래 질문 카드에 답해 주세요.'
           : activePlan?.status === 'awaiting_approval'
             ? '계획 카드를 확인하신 뒤 승인 또는 거절을 선택해 주세요.'
-            : '무엇을 도와드릴까요? 아래 입력창이나 듣기 버튼으로 말씀해 주세요.';
+            : voice.wakeWordEnabled
+              ? '호출어 대기 중입니다. "비비야"라고 부르시거나 아래 입력창으로 말씀해 주세요.'
+              : '무엇을 도와드릴까요? "비비야" 대기 또는 듣기 버튼·입력창으로 말씀해 주세요.';
 
   const authOrbState: ViviVisualState =
     authState === 'checking'
@@ -677,6 +687,8 @@ export function App() {
                 onCancelPlan={handleCancelPlan}
                 onNextStep={handleNextStep}
                 onDismissPlan={handleDismissPlan}
+                onQuickCommand={handleCommandSubmit}
+                onRetryWeather={() => void loadWeather(weather?.query_city ?? 'Seoul')}
               />
               <TimelinePanel
                 activeTab={timelineTab}
@@ -697,6 +709,7 @@ export function App() {
                 submitting={interpreting}
                 isClarifying={activePlan?.status === 'clarifying'}
                 isListening={voice.isListening}
+                wakeWordEnabled={voice.wakeWordEnabled}
                 recognitionSupported={voice.recognitionSupported}
                 micPermissionDenied={voice.micPermissionDenied}
                 speakEnabled={voice.speakEnabled}
@@ -707,6 +720,7 @@ export function App() {
                   voice.toggleListening();
                 }}
                 onStopListening={voice.stopListening}
+                onToggleWakeWord={voice.toggleWakeWord}
                 onToggleSpeak={voice.toggleSpeak}
                 onSubmitCommand={handleCommandSubmit}
               />

@@ -110,19 +110,32 @@ function normalizeObservedAt(rawTime: unknown, timezone: unknown): string {
   return trimmed;
 }
 
+const KOREAN_CITY_COORDS: Record<string, { name: string; latitude: number; longitude: number }> = {
+  seoul: { name: '서울특별시', latitude: 37.566, longitude: 126.9784 },
+  busan: { name: '부산광역시', latitude: 35.1796, longitude: 129.0756 },
+  incheon: { name: '인천광역시', latitude: 37.4563, longitude: 126.7052 },
+  daegu: { name: '대구광역시', latitude: 35.8714, longitude: 128.6014 },
+  daejeon: { name: '대전광역시', latitude: 36.3504, longitude: 127.3845 },
+  gwangju: { name: '광주광역시', latitude: 35.1595, longitude: 126.8526 },
+  ulsan: { name: '울산광역시', latitude: 35.5384, longitude: 129.3114 },
+  sejong: { name: '세종특별자치시', latitude: 36.48, longitude: 127.289 },
+  jeju: { name: '제주시', latitude: 33.4996, longitude: 126.5312 },
+  suwon: { name: '수원시', latitude: 37.2636, longitude: 127.0286 },
+};
+
 async function fetchJsonWithTimeout<T>(
   fetchFn: FetchLike,
   url: string,
   timeoutMs: number,
-): Promise<T> {
+): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchFn(url, { method: 'GET', signal: controller.signal });
     if (!response.ok) {
-      throw new WeatherUnavailableError();
+      return { ok: false, status: response.status };
     }
-    return (await response.json()) as T;
+    return { ok: true, data: (await response.json()) as T };
   } finally {
     clearTimeout(timer);
   }
@@ -155,27 +168,48 @@ export function createWeatherService(options?: {
 
       try {
         const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(queryCity)}&count=1&language=ko`;
-        const geo = await fetchJsonWithTimeout<GeocodingResponse>(fetchFn, geoUrl, timeoutMs);
+        const geoRes = await fetchJsonWithTimeout<GeocodingResponse>(fetchFn, geoUrl, timeoutMs);
 
-        const first = Array.isArray(geo.results) ? geo.results[0] : undefined;
-        if (
-          !first ||
-          typeof first.latitude !== 'number' ||
-          typeof first.longitude !== 'number'
-        ) {
-          throw new WeatherUnavailableError(
-            '입력하신 도시의 날씨 정보를 찾을 수 없습니다. 도시 이름을 확인해 주세요.',
-          );
+        let cityName = queryCity;
+        let latitude: number | undefined;
+        let longitude: number | undefined;
+
+        if (geoRes.ok) {
+          const first = Array.isArray(geoRes.data.results) ? geoRes.data.results[0] : undefined;
+          if (
+            !first ||
+            typeof first.latitude !== 'number' ||
+            typeof first.longitude !== 'number'
+          ) {
+            throw new WeatherUnavailableError(
+              '입력하신 도시의 날씨 정보를 찾을 수 없습니다. 도시 이름을 확인해 주세요.',
+            );
+          }
+          cityName = typeof first.name === 'string' && first.name.trim() ? first.name : queryCity;
+          latitude = first.latitude;
+          longitude = first.longitude;
+        } else {
+          // 공유 IP 레이트리밋(429) 등 지오코딩 HTTP 오류 시 주요 한국 도시 좌표로 예보 조회를 이어감
+          const fallbackCoord = KOREAN_CITY_COORDS[cacheKey];
+          if (!fallbackCoord) {
+            throw new WeatherUnavailableError();
+          }
+          cityName = fallbackCoord.name;
+          latitude = fallbackCoord.latitude;
+          longitude = fallbackCoord.longitude;
         }
 
-        const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${first.latitude}&longitude=${first.longitude}&current=temperature_2m,weather_code`;
-        const forecast = await fetchJsonWithTimeout<ForecastResponse>(
+        const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code`;
+        const forecastRes = await fetchJsonWithTimeout<ForecastResponse>(
           fetchFn,
           forecastUrl,
           timeoutMs,
         );
+        if (!forecastRes.ok) {
+          throw new WeatherUnavailableError();
+        }
 
-        const current = forecast.current;
+        const current = forecastRes.data.current;
         if (
           !current ||
           typeof current.temperature_2m !== 'number' ||
@@ -185,12 +219,12 @@ export function createWeatherService(options?: {
         }
 
         const resultData: Omit<WeatherResult, 'cached'> = {
-          city: typeof first.name === 'string' && first.name.trim() ? first.name : queryCity,
+          city: cityName,
           query_city: queryCity,
           temperature_c: current.temperature_2m,
           weather_code: current.weather_code,
           condition_text: mapWmoWeatherCodeToKorean(current.weather_code),
-          observed_at: normalizeObservedAt(current.time, forecast.timezone),
+          observed_at: normalizeObservedAt(current.time, forecastRes.data.timezone),
         };
 
         cache.set(cacheKey, {

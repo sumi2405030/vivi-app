@@ -6,6 +6,7 @@ interface MorningBriefingCardProps {
   weatherLoading: boolean;
   weatherError: string | null;
   summary: MorningBriefingSummary;
+  onRetryWeather?: () => void;
 }
 
 export function MorningBriefingCard({
@@ -13,12 +14,29 @@ export function MorningBriefingCard({
   weatherLoading,
   weatherError,
   summary,
+  onRetryWeather,
 }: MorningBriefingCardProps) {
   return (
     <section className="briefing-card" aria-label="아침 브리핑 카드">
       <div className="briefing-card__head">
-        <h2 className="briefing-card__title">아침 브리핑</h2>
-        <span className="briefing-card__tag">오늘 요약</span>
+        <div className="briefing-card__title-group">
+          <span className="briefing-card__code">TELEMETRY // BRIEFING</span>
+          <h2 className="briefing-card__title">아침 브리핑</h2>
+        </div>
+        <div className="briefing-card__head-actions">
+          {onRetryWeather && (
+            <button
+              type="button"
+              className="briefing-card__refresh"
+              onClick={onRetryWeather}
+              disabled={weatherLoading}
+              aria-label="날씨 다시 불러오기"
+            >
+              {weatherLoading ? '조회 중...' : '날씨 새로고침'}
+            </button>
+          )}
+          <span className="briefing-card__tag">오늘 요약</span>
+        </div>
       </div>
 
       <div className="briefing-card__grid">

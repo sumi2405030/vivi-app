@@ -5,11 +5,17 @@
   pointer-events: none;
   overflow: hidden;
   background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 85% 60% at 50% -10%, color-mix(in srgb, var(--state-idle) 14%, transparent), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 85% 110%, color-mix(in srgb, var(--state-think) 12%, transparent), transparent 65%),
+    linear-gradient(to right, var(--hud-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--hud-grid) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 52px 52px, 52px 52px;
 }
 
 .starfield__layer {
   position: absolute;
-  inset: -20%;
+  inset: -15%;
   background-repeat: repeat;
   will-change: opacity;
   animation-name: var(--starfield-animation-name);
@@ -19,47 +25,45 @@
 
 .starfield__layer--far {
   background-image:
-    radial-gradient(1px 1px at 24px 36px, color-mix(in srgb, var(--text) 55%, transparent) 100%, transparent),
-    radial-gradient(1px 1px at 96px 120px, color-mix(in srgb, var(--state-idle) 45%, transparent) 100%, transparent),
-    radial-gradient(1.5px 1.5px at 172px 64px, color-mix(in srgb, var(--text) 40%, transparent) 100%, transparent);
-  background-size: 220px 220px;
-  animation-duration: 7s;
+    radial-gradient(1px 1px at 28px 42px, color-mix(in srgb, var(--text) 60%, transparent) 100%, transparent),
+    radial-gradient(1px 1px at 114px 136px, color-mix(in srgb, var(--state-idle) 55%, transparent) 100%, transparent),
+    radial-gradient(1.5px 1.5px at 196px 72px, color-mix(in srgb, var(--text) 45%, transparent) 100%, transparent);
+  background-size: 240px 240px;
+  animation-duration: 7.5s;
 }
 
 .starfield__layer--near {
   background-image:
-    radial-gradient(1.5px 1.5px at 48px 88px, color-mix(in srgb, var(--state-think) 55%, transparent) 100%, transparent),
-    radial-gradient(2px 2px at 150px 180px, color-mix(in srgb, var(--state-idle) 50%, transparent) 100%, transparent),
-    radial-gradient(1.5px 1.5px at 260px 44px, color-mix(in srgb, var(--text) 65%, transparent) 100%, transparent);
-  background-size: 320px 260px;
-  animation-duration: 5s;
+    radial-gradient(1.5px 1.5px at 56px 94px, color-mix(in srgb, var(--state-think) 55%, transparent) 100%, transparent),
+    radial-gradient(2px 2px at 168px 188px, color-mix(in srgb, var(--state-idle) 55%, transparent) 100%, transparent),
+    radial-gradient(1.5px 1.5px at 276px 52px, color-mix(in srgb, var(--text) 70%, transparent) 100%, transparent);
+  background-size: 340px 280px;
+  animation-duration: 5.5s;
   animation-delay: -2s;
 }
 
 .starfield__nebula {
   position: absolute;
   inset: 0;
-  background: radial-gradient(
-    circle at 38% 45%,
-    var(--state-glow) 0%,
-    transparent 52%
-  );
+  background:
+    radial-gradient(circle at 36% 36%, color-mix(in srgb, var(--state-current) 18%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 50% 50%, transparent 55%, color-mix(in srgb, var(--bg) 72%, transparent) 100%);
   transition: background var(--orb-transition-duration) ease;
 }
 
 @keyframes starfield-twinkle {
   0%,
   100% {
-    opacity: 0.45;
+    opacity: 0.42;
   }
   50% {
-    opacity: 0.9;
+    opacity: 0.88;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .starfield__layer {
     animation: none;
-    opacity: 0.65;
+    opacity: 0.6;
   }
 }

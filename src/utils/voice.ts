@@ -8,9 +8,10 @@ export interface SpeechRecognitionResultLike {
 }
 
 export interface SpeechRecognitionEventLike {
+  readonly resultIndex?: number;
   readonly results: {
     readonly length: number;
-    0: SpeechRecognitionResultLike;
+    [index: number]: SpeechRecognitionResultLike;
   };
 }
 

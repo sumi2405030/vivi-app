@@ -1,14 +1,17 @@
 .timeline-panel {
-  background-color: var(--surface);
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(18px) saturate(135%);
   color: var(--text);
   border: 1px solid var(--border-subtle);
-  border-radius: 1rem;
+  border-top-color: var(--surface-highlight);
+  border-radius: 1.125rem;
   padding: 1.125rem;
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
   min-height: 28rem;
-  max-height: 38rem;
+  max-height: 40rem;
+  box-shadow: 0 12px 30px var(--shadow-depth);
 }
 
 .timeline-panel__header {

@@ -35,7 +35,17 @@ interface AssistantStageProps {
   onCancelPlan: () => void;
   onNextStep: () => void;
   onDismissPlan: () => void;
+  onQuickCommand: (text: string) => Promise<void>;
+  onRetryWeather: () => void;
 }
+
+const QUICK_PROMPTS = [
+  '오늘 서울 날씨 알려줘',
+  '강남 맛집 찾아줘',
+  '회의 감사 메일 답장 초안 써줘',
+  '내일 오후 3시 팀 회의',
+  '우유 사기',
+];
 
 const INTENT_LABELS: Record<string, string> = {
   create_event: '일정 등록',
@@ -52,6 +62,9 @@ const INTENT_LABELS: Record<string, string> = {
   update_memo: '메모 변경',
   delete_memo: '메모 삭제',
   get_weather: '날씨 조회',
+  web_search: '웹 · 맛집 검색',
+  draft_email: '메일 답장 초안',
+  chat_reply: '대화 응답',
   clarify: '추가 확인 질문',
 };
 
@@ -91,11 +104,18 @@ export function AssistantStage({
   onCancelPlan,
   onNextStep,
   onDismissPlan,
+  onQuickCommand,
+  onRetryWeather,
 }: AssistantStageProps) {
   const [holdProgress, setHoldProgress] = useState(0);
+  const [copiedDraft, setCopiedDraft] = useState(false);
   const holdTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStartRef = useRef<number | null>(null);
   const holdCompletedRef = useRef(false);
+
+  useEffect(() => {
+    setCopiedDraft(false);
+  }, [activePlan?.id]);
 
   const stopHold = () => {
     if (holdTimerRef.current !== null) {
@@ -151,7 +171,23 @@ export function AssistantStage({
         weatherLoading={weatherLoading}
         weatherError={weatherError}
         summary={briefingSummary}
+        onRetryWeather={onRetryWeather}
       />
+
+      {!activePlan && (
+        <div className="quick-chips" role="group" aria-label="빠른 명령 예시">
+          {QUICK_PROMPTS.map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              className="quick-chip"
+              onClick={() => void onQuickCommand(prompt)}
+            >
+              {prompt}
+            </button>
+          ))}
+        </div>
+      )}
 
       {cameraActive && (
         <section className="camera-preview" aria-label="제스처 인식용 로컬 카메라">
@@ -267,9 +303,58 @@ export function AssistantStage({
             </ol>
           )}
 
-          <pre className="assistant-card__slots">
-            {JSON.stringify(activePlan.slots, null, 2)}
-          </pre>
+          {activePlan.intent === 'web_search' ? (
+            <div className="assistant-card__rich">
+              <p className="assistant-card__body">
+                검색어: <strong>{String(activePlan.slots.query ?? '')}</strong>
+              </p>
+              <div className="assistant-card__actions">
+                {typeof activePlan.slots.search_url === 'string' && (
+                  <a
+                    className="assistant-card__btn assistant-card__btn--approve assistant-card__link"
+                    href={activePlan.slots.search_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Google에서 바로 열기
+                  </a>
+                )}
+                {typeof activePlan.slots.naver_url === 'string' && (
+                  <a
+                    className="assistant-card__btn assistant-card__link"
+                    href={activePlan.slots.naver_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Naver에서 바로 열기
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : activePlan.intent === 'draft_email' ? (
+            <div className="assistant-card__rich">
+              <p className="assistant-card__draft-subject">
+                제목: {String(activePlan.slots.subject ?? '')}
+              </p>
+              <pre className="assistant-card__slots">{String(activePlan.slots.body ?? '')}</pre>
+              <div className="assistant-card__actions">
+                <button
+                  type="button"
+                  className="assistant-card__btn assistant-card__btn--approve"
+                  onClick={() => {
+                    const text = `제목: ${String(activePlan.slots.subject ?? '')}\n\n${String(activePlan.slots.body ?? '')}`;
+                    void navigator.clipboard?.writeText(text).then(() => setCopiedDraft(true));
+                  }}
+                >
+                  {copiedDraft ? '초안 복사 완료' : '메일 초안 복사하기'}
+                </button>
+              </div>
+            </div>
+          ) : activePlan.intent === 'chat_reply' ? null : (
+            <pre className="assistant-card__slots">
+              {JSON.stringify(activePlan.slots, null, 2)}
+            </pre>
+          )}
 
           {holdProgress > 0 && (
             <div

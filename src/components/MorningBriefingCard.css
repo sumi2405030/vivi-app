@@ -1,14 +1,17 @@
 .briefing-card {
   width: 100%;
-  max-width: 38rem;
-  background-color: var(--surface);
+  max-width: 40rem;
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(18px) saturate(135%);
   color: var(--text);
   border: 1px solid var(--border-subtle);
-  border-radius: 1rem;
-  padding: 0.875rem 1.125rem;
+  border-top-color: var(--surface-highlight);
+  border-radius: 1.125rem;
+  padding: 0.95rem 1.15rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  box-shadow: 0 12px 28px var(--shadow-depth);
 }
 
 .briefing-card__head {
@@ -16,6 +19,21 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.briefing-card__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.briefing-card__code {
+  font-family: var(--font-display);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--state-idle);
 }
 
 .briefing-card__title {
@@ -26,10 +44,37 @@
   color: var(--text);
 }
 
+.briefing-card__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.briefing-card__refresh {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-deep);
+  color: var(--state-idle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.briefing-card__refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .briefing-card__tag {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--state-idle);
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--state-idle) 35%, transparent);
+  background-color: var(--surface-deep);
 }
 
 .briefing-card__grid {
@@ -39,10 +84,11 @@
 }
 
 .briefing-cell {
-  background-color: var(--bg);
+  background-color: var(--surface-deep);
   border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--state-idle);
   border-radius: 0.75rem;
-  padding: 0.625rem 0.75rem;
+  padding: 0.65rem 0.8rem;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -56,7 +102,7 @@
 
 .briefing-cell__value {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   color: var(--text);
   word-break: break-word;
