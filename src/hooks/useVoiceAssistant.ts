@@ -9,11 +9,14 @@ import {
   type VoiceHost,
 } from '../utils/voice';
 
-const LISTEN_TIMEOUT_MS = 5000;
+// 사용자가 문장 중간에 잠깐 숨 고르는 시간(1.8초) 동안은 절대 말을 끊지 않고 끝까지 기다립니다.
+const SPEECH_COMMIT_SILENCE_MS = 1800;
+const RESTART_DELAY_MS = 350;
+const MAX_SPEAKING_GUARD_MS = 15000;
 
 export interface UseVoiceAssistantOptions {
+  enabled: boolean;
   onTranscript: (transcript: string) => Promise<void> | void;
-  onWakeWord?: () => void;
   voiceBlocked?: boolean;
   host?: VoiceHost;
 }
@@ -22,33 +25,27 @@ export interface UseVoiceAssistantReturn {
   recognitionSupported: boolean;
   synthesisSupported: boolean;
   micPermissionDenied: boolean;
+  voiceChatEnabled: boolean;
   isListening: boolean;
-  wakeWordEnabled: boolean;
+  isUserSpeaking: boolean;
+  liveTranscript: string;
   speakEnabled: boolean;
   voiceNotice: string | null;
-  toggleListening: () => void;
-  startListening: () => void;
+  toggleVoiceChat: () => void;
   stopListening: () => void;
-  toggleWakeWord: () => void;
   toggleSpeak: () => void;
   speakReply: (text: string) => void;
   clearVoiceNotice: () => void;
 }
 
-export function extractWakeCommand(transcript: string): { woke: boolean; command: string } {
-  const normalized = transcript.trim().replace(/\s+/g, ' ');
-  const match = normalized.match(
-    /(?:^|\s)(?:헤이\s*|야\s*)?(?:비비야|비비아|비비님|비비|vivi)(?:[\s,!?]+(.*)|$)/i,
-  );
-  if (!match) {
-    return { woke: false, command: '' };
-  }
-  return { woke: true, command: (match[1] ?? '').trim() };
-}
-
+/**
+ * 로그인 직후 별도 호출어나 듣기 버튼 없이 바로 연속 음성 대화를 수행하는 훅입니다.
+ * - 발화 도중 타임아웃으로 말을 끊지 않으며, 사용자가 말을 마치고 1.8초간 멈춘 뒤에야 전체 문장을 전송합니다.
+ * - 비비가 음성으로 대답하는 동안에는 마이크를 잠시 멈추고, 대답이 끝나면 자동으로 다시 듣기를 재개합니다.
+ */
 export function useVoiceAssistant({
+  enabled,
   onTranscript,
-  onWakeWord,
   voiceBlocked = false,
   host,
 }: UseVoiceAssistantOptions): UseVoiceAssistantReturn {
@@ -57,9 +54,11 @@ export function useVoiceAssistant({
   const synthesisSupported = isSpeechSynthesisSupported(resolvedHost);
 
   const [micPermissionDenied, setMicPermissionDenied] = useState(false);
+  const [voiceChatEnabled, setVoiceChatEnabled] = useState(true);
   const [isListening, setIsListening] = useState(false);
-  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
-  const [speakEnabled, setSpeakEnabled] = useState(true); // 바로 대답할 수 있도록 기본값 켜짐
+  const [isUserSpeaking, setIsUserSpeaking] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const [speakEnabled, setSpeakEnabled] = useState(true);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(() =>
     recognitionSupported
       ? null
@@ -67,56 +66,234 @@ export function useVoiceAssistant({
   );
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  const wakeRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  const wakeRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const manualStopRef = useRef(false);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speakGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSpeakingReplyRef = useRef(false);
+  const finalBufferRef = useRef('');
+  const interimBufferRef = useRef('');
+  const processedIndexRef = useRef(0);
+  const wantActiveRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
-  const onWakeWordRef = useRef(onWakeWord);
-  onWakeWordRef.current = onWakeWord;
 
-  const clearTimer = useCallback(() => {
-    if (timeoutRef.current !== null) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
+  const shouldBeListening =
+    enabled &&
+    voiceChatEnabled &&
+    recognitionSupported &&
+    !micPermissionDenied &&
+    !voiceBlocked;
+  wantActiveRef.current = shouldBeListening;
+
+  const clearCommitTimer = useCallback(() => {
+    if (commitTimerRef.current !== null) {
+      clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
     }
   }, []);
 
-  const stopWakeListener = useCallback(() => {
-    if (wakeRestartTimerRef.current !== null) {
-      clearTimeout(wakeRestartTimerRef.current);
-      wakeRestartTimerRef.current = null;
-    }
-    const wakeInstance = wakeRecognitionRef.current;
-    if (wakeInstance) {
-      wakeRecognitionRef.current = null;
-      try {
-        wakeInstance.abort();
-      } catch {
-        // 이미 중지된 경우 무시
-      }
+  const clearRestartTimer = useCallback(() => {
+    if (restartTimerRef.current !== null) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
     }
   }, []);
 
-  const stopListening = useCallback(() => {
-    clearTimer();
+  const clearSpeakGuard = useCallback(() => {
+    if (speakGuardTimerRef.current !== null) {
+      clearTimeout(speakGuardTimerRef.current);
+      speakGuardTimerRef.current = null;
+    }
+  }, []);
+
+  const resetBuffers = useCallback(() => {
+    finalBufferRef.current = '';
+    interimBufferRef.current = '';
+    processedIndexRef.current = 0;
+    setIsUserSpeaking(false);
+    setLiveTranscript('');
+  }, []);
+
+  const stopRecognitionInstance = useCallback(() => {
+    clearCommitTimer();
+    clearRestartTimer();
     const instance = recognitionRef.current;
     if (instance) {
-      manualStopRef.current = true;
-      try {
-        instance.stop();
-      } catch {
-        // 이미 중지된 경우 무시
-      }
       recognitionRef.current = null;
+      try {
+        instance.abort();
+      } catch {
+        // 이미 종료된 경우 무시
+      }
     }
     setIsListening(false);
-  }, [clearTimer]);
+    resetBuffers();
+  }, [clearCommitTimer, clearRestartTimer, resetBuffers]);
 
+  const flushAccumulatedSpeech = useCallback(() => {
+    clearCommitTimer();
+    const combined = `${finalBufferRef.current} ${interimBufferRef.current}`
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!combined) {
+      setIsUserSpeaking(false);
+      setLiveTranscript('');
+      return;
+    }
+
+    // 전송 직전 인식 세션을 깔끔히 리셋해 중복 전송을 막습니다.
+    finalBufferRef.current = '';
+    interimBufferRef.current = '';
+    setIsUserSpeaking(false);
+    setLiveTranscript('');
+
+    const current = recognitionRef.current;
+    if (current) {
+      recognitionRef.current = null;
+      try {
+        current.stop();
+      } catch {
+        // 무시
+      }
+      setIsListening(false);
+    }
+
+    void onTranscriptRef.current(combined);
+  }, [clearCommitTimer]);
+
+  const startContinuousRecognition = useCallback(() => {
+    if (!wantActiveRef.current || isSpeakingReplyRef.current || recognitionRef.current) {
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor(resolvedHost);
+    if (!Ctor) return;
+
+    try {
+      const recognition = new Ctor();
+      recognition.lang = 'ko-KR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      processedIndexRef.current = 0;
+      finalBufferRef.current = '';
+      interimBufferRef.current = '';
+
+      recognition.onresult = (event) => {
+        if (isSpeakingReplyRef.current) {
+          return;
+        }
+
+        let interimChunk = '';
+        const startIdx = Math.max(event.resultIndex ?? 0, processedIndexRef.current);
+        for (let i = startIdx; i < event.results.length; i += 1) {
+          const result = event.results[i];
+          const text = result?.[0]?.transcript?.trim() ?? '';
+          if (!text) continue;
+
+          if (result.isFinal) {
+            finalBufferRef.current = `${finalBufferRef.current} ${text}`.trim();
+            processedIndexRef.current = i + 1;
+          } else {
+            interimChunk = `${interimChunk} ${text}`.trim();
+          }
+        }
+
+        interimBufferRef.current = interimChunk;
+        const preview = `${finalBufferRef.current} ${interimBufferRef.current}`
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        if (preview) {
+          setIsUserSpeaking(true);
+          setLiveTranscript(preview);
+          setVoiceNotice(null);
+
+          // 사용자가 계속 말하고 있는 동안 매 단어마다 침묵 타이머를 새로 연장합니다.
+          clearCommitTimer();
+          commitTimerRef.current = setTimeout(() => {
+            flushAccumulatedSpeech();
+          }, SPEECH_COMMIT_SILENCE_MS);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (recognitionRef.current === recognition) {
+          recognitionRef.current = null;
+        }
+        setIsListening(false);
+
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          clearCommitTimer();
+          clearRestartTimer();
+          resetBuffers();
+          setMicPermissionDenied(true);
+          setVoiceChatEnabled(false);
+          setVoiceNotice(
+            '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용하거나 텍스트로 입력해 주세요.',
+          );
+          return;
+        }
+
+        if (event.error === 'audio-capture') {
+          clearCommitTimer();
+          clearRestartTimer();
+          resetBuffers();
+          setVoiceChatEnabled(false);
+          setVoiceNotice('마이크 장치를 찾을 수 없습니다. 아래 텍스트 입력창을 이용해 주세요.');
+          return;
+        }
+
+        // no-speech, aborted 등은 대화 끊김 없이 조용히 재시작합니다.
+        if (wantActiveRef.current && !isSpeakingReplyRef.current) {
+          clearRestartTimer();
+          restartTimerRef.current = setTimeout(() => {
+            startContinuousRecognition();
+          }, RESTART_DELAY_MS);
+        }
+      };
+
+      recognition.onend = () => {
+        if (recognitionRef.current === recognition) {
+          recognitionRef.current = null;
+        }
+        setIsListening(false);
+
+        // 브라우저가 무음 등으로 세션을 자동 종료했을 때, 아직 전송 안 된 발화가 있으면 그대로 이어 받거나 전송합니다.
+        const pending = `${finalBufferRef.current} ${interimBufferRef.current}`
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (pending && !isSpeakingReplyRef.current) {
+          flushAccumulatedSpeech();
+        }
+
+        if (wantActiveRef.current && !isSpeakingReplyRef.current) {
+          clearRestartTimer();
+          restartTimerRef.current = setTimeout(() => {
+            startContinuousRecognition();
+          }, RESTART_DELAY_MS);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+    }
+  }, [
+    clearCommitTimer,
+    clearRestartTimer,
+    flushAccumulatedSpeech,
+    resetBuffers,
+    resolvedHost,
+  ]);
+
+  // 마이크 권한 사전 확인
   useEffect(() => {
     let active = true;
-
     async function checkMicPermission() {
       if (!recognitionSupported || !resolvedHost.permissions) return;
       try {
@@ -124,249 +301,75 @@ export function useVoiceAssistant({
         if (!active) return;
         if (status.state === 'denied') {
           setMicPermissionDenied(true);
+          setVoiceChatEnabled(false);
           setVoiceNotice(
             '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용하거나 텍스트로 입력해 주세요.',
           );
         }
       } catch {
-        // 일부 브라우저는 microphone permission query 미지원
+        // 일부 브라우저 미지원
       }
     }
-
     void checkMicPermission();
     return () => {
       active = false;
     };
   }, [recognitionSupported, resolvedHost.permissions]);
 
+  // 로그인 직후 자동 연속 음성 대화 시작 (새로고침 등 제스처 없는 경우 첫 클릭 시 자동 활성화)
+  useEffect(() => {
+    if (!shouldBeListening) {
+      stopRecognitionInstance();
+      return;
+    }
+
+    startContinuousRecognition();
+
+    const handleFirstInteraction = () => {
+      if (wantActiveRef.current && !recognitionRef.current && !isSpeakingReplyRef.current) {
+        startContinuousRecognition();
+      }
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction, { passive: true });
+    window.addEventListener('keydown', handleFirstInteraction, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+      stopRecognitionInstance();
+    };
+  }, [shouldBeListening, startContinuousRecognition, stopRecognitionInstance]);
+
+  // 자리 이탈 가림 시 즉시 음성 중지
   useEffect(() => {
     if (voiceBlocked) {
+      clearSpeakGuard();
+      isSpeakingReplyRef.current = false;
       cancelKoreanSpeech(resolvedHost);
-      stopListening();
-      stopWakeListener();
+      stopRecognitionInstance();
     }
-  }, [resolvedHost, stopListening, stopWakeListener, voiceBlocked]);
+  }, [clearSpeakGuard, resolvedHost, stopRecognitionInstance, voiceBlocked]);
 
+  // 언마운트 정리
   useEffect(() => {
     return () => {
-      clearTimer();
-      stopWakeListener();
-      const instance = recognitionRef.current;
-      if (instance) {
-        try {
-          instance.abort();
-        } catch {
-          // 정리 시 무시
-        }
-      }
+      clearSpeakGuard();
+      stopRecognitionInstance();
       cancelKoreanSpeech(resolvedHost);
     };
-  }, [clearTimer, resolvedHost, stopWakeListener]);
+  }, [clearSpeakGuard, resolvedHost, stopRecognitionInstance]);
 
-  const startListening = useCallback(() => {
-    const Ctor = getSpeechRecognitionCtor(resolvedHost);
-    if (!Ctor) {
+  const stopListening = useCallback(() => {
+    stopRecognitionInstance();
+  }, [stopRecognitionInstance]);
+
+  const toggleVoiceChat = useCallback(() => {
+    if (!recognitionSupported) {
       setVoiceNotice(
         '현재 브라우저는 음성 인식을 지원하지 않습니다. 아래 텍스트 입력창을 이용해 주세요.',
       );
       return;
     }
-
-    if (micPermissionDenied) {
-      setVoiceNotice(
-        '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용하거나 텍스트로 입력해 주세요.',
-      );
-      return;
-    }
-
-    stopWakeListener();
-    setVoiceNotice(null);
-    manualStopRef.current = false;
-
-    try {
-      const recognition = new Ctor();
-      recognition.lang = 'ko-KR';
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onresult = (event) => {
-        clearTimer();
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim() ?? '';
-        setIsListening(false);
-        recognitionRef.current = null;
-
-        if (!transcript) {
-          setVoiceNotice('음성을 인식하지 못했습니다. 다시 말씀하시거나 텍스트로 입력해 주세요.');
-          return;
-        }
-
-        const wake = extractWakeCommand(transcript);
-        const finalCommand = wake.woke && wake.command ? wake.command : transcript;
-        void onTranscriptRef.current(finalCommand);
-      };
-
-      recognition.onerror = (event) => {
-        clearTimer();
-        setIsListening(false);
-        recognitionRef.current = null;
-
-        if (event.error === 'aborted' && manualStopRef.current) {
-          return;
-        }
-
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          setMicPermissionDenied(true);
-          setWakeWordEnabled(false);
-          setVoiceNotice(
-            '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용하거나 텍스트로 입력해 주세요.',
-          );
-          return;
-        }
-
-        if (event.error === 'no-speech') {
-          setVoiceNotice('음성이 입력되지 않았습니다. 다시 시도하거나 텍스트로 입력해 주세요.');
-          return;
-        }
-
-        if (event.error === 'audio-capture') {
-          setVoiceNotice('마이크 장치를 찾을 수 없습니다. 아래 텍스트 입력창을 이용해 주세요.');
-          return;
-        }
-
-        setVoiceNotice('음성 인식 중 문제가 발생했습니다. 텍스트로 입력해 주세요.');
-      };
-
-      recognition.onend = () => {
-        clearTimer();
-        recognitionRef.current = null;
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
-      setIsListening(true);
-      recognition.start();
-
-      // 02_design.md '듣는 중' 5초 타임아웃 적용
-      timeoutRef.current = setTimeout(() => {
-        if (recognitionRef.current === recognition) {
-          manualStopRef.current = true;
-          try {
-            recognition.abort();
-          } catch {
-            // 무시
-          }
-          recognitionRef.current = null;
-          setIsListening(false);
-          setVoiceNotice('음성이 입력되지 않아 듣기를 종료했습니다. 다시 누르거나 텍스트로 입력해 주세요.');
-        }
-      }, LISTEN_TIMEOUT_MS);
-    } catch {
-      clearTimer();
-      recognitionRef.current = null;
-      setIsListening(false);
-      setVoiceNotice('음성 인식을 시작할 수 없습니다. 텍스트 입력창을 이용해 주세요.');
-    }
-  }, [clearTimer, micPermissionDenied, resolvedHost, stopWakeListener]);
-
-  // 호출어("비비야") 상시 대기 루프
-  useEffect(() => {
-    if (!wakeWordEnabled || voiceBlocked || isListening || micPermissionDenied) {
-      stopWakeListener();
-      return;
-    }
-
-    const Ctor = getSpeechRecognitionCtor(resolvedHost);
-    if (!Ctor) {
-      return;
-    }
-
-    let disposed = false;
-
-    const launchWake = () => {
-      if (disposed || wakeRecognitionRef.current) return;
-      try {
-        const wakeRec = new Ctor();
-        wakeRec.lang = 'ko-KR';
-        wakeRec.continuous = true;
-        wakeRec.interimResults = false;
-        wakeRec.maxAlternatives = 1;
-
-        wakeRec.onresult = (event) => {
-          const idx = Math.max(0, (event.results?.length ?? 1) - 1);
-          const transcript = event.results?.[idx]?.[0]?.transcript?.trim() ?? '';
-          if (!transcript) return;
-
-          const parsed = extractWakeCommand(transcript);
-          if (!parsed.woke) return;
-
-          stopWakeListener();
-          if (parsed.command) {
-            void onTranscriptRef.current(parsed.command);
-          } else {
-            onWakeWordRef.current?.();
-            startListening();
-          }
-        };
-
-        wakeRec.onerror = (event) => {
-          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-            setMicPermissionDenied(true);
-            setWakeWordEnabled(false);
-            setVoiceNotice(
-              '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용하거나 텍스트로 입력해 주세요.',
-            );
-          }
-        };
-
-        wakeRec.onend = () => {
-          if (wakeRecognitionRef.current === wakeRec) {
-            wakeRecognitionRef.current = null;
-          }
-          if (!disposed) {
-            wakeRestartTimerRef.current = setTimeout(launchWake, 400);
-          }
-        };
-
-        wakeRecognitionRef.current = wakeRec;
-        wakeRec.start();
-      } catch {
-        // 재시도 예약
-        if (!disposed) {
-          wakeRestartTimerRef.current = setTimeout(launchWake, 1000);
-        }
-      }
-    };
-
-    launchWake();
-
-    return () => {
-      disposed = true;
-      stopWakeListener();
-    };
-  }, [
-    isListening,
-    micPermissionDenied,
-    resolvedHost,
-    startListening,
-    stopWakeListener,
-    voiceBlocked,
-    wakeWordEnabled,
-  ]);
-
-  const toggleListening = useCallback(() => {
-    if (isListening) {
-      stopListening();
-    } else {
-      startListening();
-    }
-  }, [isListening, startListening, stopListening]);
-
-  const toggleWakeWord = useCallback(() => {
-    if (!recognitionSupported) {
-      setVoiceNotice('현재 브라우저는 호출어 대기(Web Speech API)를 지원하지 않습니다.');
-      return;
-    }
     if (micPermissionDenied) {
       setVoiceNotice(
         '마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용하거나 텍스트로 입력해 주세요.',
@@ -374,7 +377,7 @@ export function useVoiceAssistant({
       return;
     }
     setVoiceNotice(null);
-    setWakeWordEnabled((prev) => !prev);
+    setVoiceChatEnabled((prev) => !prev);
   }, [micPermissionDenied, recognitionSupported]);
 
   const toggleSpeak = useCallback(() => {
@@ -386,20 +389,60 @@ export function useVoiceAssistant({
     setSpeakEnabled((prev) => {
       const next = !prev;
       if (!next) {
+        clearSpeakGuard();
+        isSpeakingReplyRef.current = false;
         cancelKoreanSpeech(resolvedHost);
+        if (wantActiveRef.current) {
+          startContinuousRecognition();
+        }
       }
       return next;
     });
-  }, [resolvedHost, synthesisSupported]);
+  }, [clearSpeakGuard, resolvedHost, startContinuousRecognition, synthesisSupported]);
 
   const speakReply = useCallback(
     (text: string) => {
       if (voiceBlocked || !speakEnabled || !synthesisSupported) {
         return;
       }
-      speakKoreanText(text, resolvedHost);
+
+      // 사용자가 현재 말하고 있는 중이라면 절대 말을 끊지 않습니다.
+      if (finalBufferRef.current.trim().length > 0 || interimBufferRef.current.trim().length > 0) {
+        return;
+      }
+
+      stopRecognitionInstance();
+      isSpeakingReplyRef.current = true;
+      clearSpeakGuard();
+
+      const resumeAfterReply = () => {
+        clearSpeakGuard();
+        isSpeakingReplyRef.current = false;
+        if (wantActiveRef.current) {
+          restartTimerRef.current = setTimeout(() => {
+            startContinuousRecognition();
+          }, 250);
+        }
+      };
+
+      speakGuardTimerRef.current = setTimeout(resumeAfterReply, MAX_SPEAKING_GUARD_MS);
+
+      const started = speakKoreanText(text, resolvedHost, {
+        onEnd: resumeAfterReply,
+      });
+      if (!started) {
+        resumeAfterReply();
+      }
     },
-    [resolvedHost, speakEnabled, synthesisSupported, voiceBlocked],
+    [
+      clearSpeakGuard,
+      resolvedHost,
+      speakEnabled,
+      startContinuousRecognition,
+      stopRecognitionInstance,
+      synthesisSupported,
+      voiceBlocked,
+    ],
   );
 
   const clearVoiceNotice = useCallback(() => {
@@ -410,14 +453,14 @@ export function useVoiceAssistant({
     recognitionSupported,
     synthesisSupported,
     micPermissionDenied,
+    voiceChatEnabled,
     isListening,
-    wakeWordEnabled,
+    isUserSpeaking,
+    liveTranscript,
     speakEnabled,
     voiceNotice,
-    toggleListening,
-    startListening,
+    toggleVoiceChat,
     stopListening,
-    toggleWakeWord,
     toggleSpeak,
     speakReply,
     clearVoiceNotice,

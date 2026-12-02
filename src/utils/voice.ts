@@ -4,6 +4,7 @@ export interface SpeechRecognitionAlternativeLike {
 
 export interface SpeechRecognitionResultLike {
   readonly length: number;
+  readonly isFinal?: boolean;
   0: SpeechRecognitionAlternativeLike;
 }
 
@@ -72,15 +73,30 @@ export function isSpeechSynthesisSupported(host: VoiceHost): boolean {
   return Boolean(host.speechSynthesis && host.SpeechSynthesisUtterance);
 }
 
-export function speakKoreanText(text: string, host: VoiceHost = getDefaultVoiceHost()): boolean {
+export function speakKoreanText(
+  text: string,
+  host: VoiceHost = getDefaultVoiceHost(),
+  options?: { onEnd?: () => void },
+): boolean {
   const trimmed = text.trim();
   if (!trimmed || !host.speechSynthesis || !host.SpeechSynthesisUtterance) {
+    options?.onEnd?.();
     return false;
   }
 
   host.speechSynthesis.cancel();
   const utterance = new host.SpeechSynthesisUtterance(trimmed);
   utterance.lang = 'ko-KR';
+  if (options?.onEnd) {
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      options.onEnd?.();
+    };
+    utterance.onend = done;
+    utterance.onerror = done;
+  }
   host.speechSynthesis.speak(utterance);
   return true;
 }

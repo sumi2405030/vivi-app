@@ -247,16 +247,9 @@ export function App() {
     },
   });
 
-  const handleWakeWord = useCallback(() => {
-    const wakeMsg = '네, 비비입니다. 무엇을 도와드릴까요?';
-    setInputNotice(null);
-    setMessages((prev) => [...prev, { id: `v_${Date.now()}`, sender: 'vivi', text: wakeMsg }]);
-    speakReplyRef.current(wakeMsg);
-  }, []);
-
   const voice = useVoiceAssistant({
+    enabled: authState === 'logged_in',
     onTranscript: handleCommandSubmit,
-    onWakeWord: handleWakeWord,
     voiceBlocked: handGesture.isMasked,
   });
   speakReplyRef.current = voice.speakReply;
@@ -492,7 +485,7 @@ export function App() {
 
   const activeValidationMessage = inputNotice ?? voice.voiceNotice ?? handGesture.cameraError;
 
-  const workspaceOrbState: ViviVisualState = voice.isListening
+  const workspaceOrbState: ViviVisualState = voice.isUserSpeaking
     ? 'listen'
     : executing
       ? 'approve'
@@ -508,7 +501,7 @@ export function App() {
                 ? 'done'
                 : 'idle';
 
-  const workspaceOrbLabel = voice.isListening
+  const workspaceOrbLabel = voice.isUserSpeaking
     ? '듣는 중'
     : executing
       ? '실행 중'
@@ -521,22 +514,24 @@ export function App() {
             : activePlan?.status === 'awaiting_approval'
               ? '승인 대기'
               : activePlan?.status === 'completed'
-                ? '조회 확인'
-                : '대기 중';
+                ? '응답 완료'
+                : voice.voiceChatEnabled && voice.isListening
+                  ? '대화 대기'
+                  : '대기 중';
 
-  const workspaceOrbGuidance = voice.isListening
-    ? '말씀을 듣고 있습니다. 완료되시면 잠시 기다리시거나 듣기 버튼을 다시 눌러 주세요.'
+  const workspaceOrbGuidance = voice.isUserSpeaking
+    ? '말씀이 완전히 끝날 때까지 기다리고 있습니다. 편하게 이어서 말씀해 주세요.'
     : executing
       ? '승인하신 계획을 안전하게 실행하고 있습니다.'
       : interpreting
-        ? '명령을 규칙 기반으로 해석하고 있습니다.'
+        ? '명령을 해석하고 있습니다.'
         : activePlan?.status === 'clarifying'
-          ? '확인이 필요한 항목이 있습니다. 아래 질문 카드에 답해 주세요.'
+          ? '확인이 필요한 항목이 있습니다. 바로 말씀하시거나 입력해 주세요.'
           : activePlan?.status === 'awaiting_approval'
-            ? '계획 카드를 확인하신 뒤 승인 또는 거절을 선택해 주세요.'
-            : voice.wakeWordEnabled
-              ? '호출어 대기 중입니다. "비비야"라고 부르시거나 아래 입력창으로 말씀해 주세요.'
-              : '무엇을 도와드릴까요? "비비야" 대기 또는 듣기 버튼·입력창으로 말씀해 주세요.';
+            ? '계획 카드를 확인하신 뒤 승인 또는 거절을 말씀하시거나 눌러 주세요.'
+            : voice.voiceChatEnabled && voice.isListening
+              ? '마이크가 열려 있습니다. 버튼 없이 지금 바로 편하게 말씀해 주세요.'
+              : '무엇을 도와드릴까요? 음성 대화를 켜거나 아래 입력창에 입력해 주세요.';
 
   const authOrbState: ViviVisualState =
     authState === 'checking'
@@ -708,19 +703,19 @@ export function App() {
               <InputBar
                 submitting={interpreting}
                 isClarifying={activePlan?.status === 'clarifying'}
+                voiceChatEnabled={voice.voiceChatEnabled}
                 isListening={voice.isListening}
-                wakeWordEnabled={voice.wakeWordEnabled}
+                isUserSpeaking={voice.isUserSpeaking}
+                liveTranscript={voice.liveTranscript}
                 recognitionSupported={voice.recognitionSupported}
                 micPermissionDenied={voice.micPermissionDenied}
                 speakEnabled={voice.speakEnabled}
                 synthesisSupported={voice.synthesisSupported}
                 validationMessage={activeValidationMessage}
-                onToggleListening={() => {
+                onToggleVoiceChat={() => {
                   setInputNotice(null);
-                  voice.toggleListening();
+                  voice.toggleVoiceChat();
                 }}
-                onStopListening={voice.stopListening}
-                onToggleWakeWord={voice.toggleWakeWord}
                 onToggleSpeak={voice.toggleSpeak}
                 onSubmitCommand={handleCommandSubmit}
               />

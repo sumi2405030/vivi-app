@@ -4,6 +4,30 @@
   gap: 0.4rem;
 }
 
+.input-bar__live {
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--state-listen);
+  background-color: var(--surface-glass-strong);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--state-listen);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--state-listen) 22%, transparent);
+}
+
+.input-bar__live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--state-listen);
+  flex-shrink: 0;
+}
+
 .input-bar__notice {
   margin: 0;
   padding: 0.45rem 0.85rem;
@@ -80,22 +104,15 @@
   cursor: not-allowed;
 }
 
-.input-bar__btn--wake {
-  color: var(--state-think);
-  border-color: var(--state-think);
+.input-bar__btn--live {
+  color: var(--state-done);
+  border-color: var(--state-done);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--state-done) 20%, transparent);
 }
 
-.input-bar__btn--wake-on {
-  background-color: var(--state-think);
-  border-color: var(--state-think);
-  color: var(--bg);
-  font-weight: 700;
-  box-shadow: 0 0 18px color-mix(in srgb, var(--state-think) 38%, transparent);
-}
-
-.input-bar__btn--listen {
-  color: var(--state-listen);
-  border-color: var(--state-listen);
+.input-bar__btn--muted {
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
 }
 
 .input-bar__btn--listening {

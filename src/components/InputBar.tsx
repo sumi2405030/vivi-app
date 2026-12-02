@@ -1,19 +1,19 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import './InputBar.css';
 
 interface InputBarProps {
   submitting: boolean;
   isClarifying: boolean;
+  voiceChatEnabled: boolean;
   isListening: boolean;
-  wakeWordEnabled: boolean;
+  isUserSpeaking: boolean;
+  liveTranscript: string;
   recognitionSupported: boolean;
   micPermissionDenied: boolean;
   speakEnabled: boolean;
   synthesisSupported: boolean;
   validationMessage: string | null;
-  onToggleListening: () => void;
-  onStopListening: () => void;
-  onToggleWakeWord: () => void;
+  onToggleVoiceChat: () => void;
   onToggleSpeak: () => void;
   onSubmitCommand: (text: string) => Promise<void>;
 }
@@ -21,16 +21,16 @@ interface InputBarProps {
 export function InputBar({
   submitting,
   isClarifying,
+  voiceChatEnabled,
   isListening,
-  wakeWordEnabled,
+  isUserSpeaking,
+  liveTranscript,
   recognitionSupported,
   micPermissionDenied,
   speakEnabled,
   synthesisSupported,
   validationMessage,
-  onToggleListening,
-  onStopListening,
-  onToggleWakeWord,
+  onToggleVoiceChat,
   onToggleSpeak,
   onSubmitCommand,
 }: InputBarProps) {
@@ -45,29 +45,24 @@ export function InputBar({
     }
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === 'Escape' && isListening) {
-      event.preventDefault();
-      onStopListening();
-    }
-  };
-
-  const micDisabled = submitting || !recognitionSupported || micPermissionDenied;
+  const micDisabled = !recognitionSupported || micPermissionDenied;
 
   return (
     <div className="input-bar-wrap">
+      {liveTranscript && (
+        <p className="input-bar__live" role="status" aria-live="polite">
+          <span className="input-bar__live-dot" aria-hidden="true" />
+          끝까지 듣고 있습니다: &ldquo;{liveTranscript}&rdquo;
+        </p>
+      )}
+
       {validationMessage && (
         <p className="input-bar__notice" role="alert">
           {validationMessage}
         </p>
       )}
 
-      <form
-        className="input-bar"
-        aria-label="명령 입력 바"
-        onSubmit={handleSubmit}
-        onKeyDown={handleKeyDown}
-      >
+      <form className="input-bar" aria-label="명령 입력 바" onSubmit={handleSubmit}>
         <label htmlFor="vivi-command-input" className="sr-only">
           명령 입력
         </label>
@@ -78,11 +73,13 @@ export function InputBar({
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={
-            isListening
-              ? '음성을 듣고 있습니다...'
+            isUserSpeaking
+              ? '말씀이 끝날 때까지 기다리고 있습니다...'
               : isClarifying
-                ? '질문에 대한 답변을 입력해 주세요'
-                : '명령을 입력해 주세요 (예: 오늘 할 일 보여줘)'
+                ? '질문에 대한 답변을 말씀하시거나 입력해 주세요'
+                : voiceChatEnabled && isListening
+                  ? '지금 바로 말씀하시거나 텍스트로 입력해 주세요'
+                  : '명령을 입력해 주세요 (예: 오늘 서울 날씨 알려줘)'
           }
           autoComplete="off"
           disabled={submitting}
@@ -92,34 +89,16 @@ export function InputBar({
           <button
             type="button"
             className={`input-bar__btn ${
-              wakeWordEnabled ? 'input-bar__btn--wake-on' : 'input-bar__btn--wake'
+              voiceChatEnabled
+                ? isUserSpeaking
+                  ? 'input-bar__btn--listening'
+                  : 'input-bar__btn--live'
+                : 'input-bar__btn--muted'
             }`}
-            aria-pressed={wakeWordEnabled}
-            aria-label={wakeWordEnabled ? '호출어 비비야 대기 끄기' : '호출어 비비야 대기 켜기'}
+            aria-pressed={voiceChatEnabled}
+            aria-label={voiceChatEnabled ? '실시간 음성 대화 끄기' : '실시간 음성 대화 켜기'}
             disabled={micDisabled}
-            onClick={onToggleWakeWord}
-            title="켜 두면 '비비야'라고 부를 때 바로 깨어나 대답합니다"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
-            {wakeWordEnabled ? '호출어 켜짐' : '"비비야" 대기'}
-          </button>
-
-          <button
-            type="button"
-            className={`input-bar__btn ${
-              isListening ? 'input-bar__btn--listening' : 'input-bar__btn--listen'
-            }`}
-            aria-pressed={isListening}
-            aria-label={isListening ? '음성 듣기 중지' : '음성 듣기 시작'}
-            disabled={micDisabled}
-            onClick={onToggleListening}
+            onClick={onToggleVoiceChat}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path
@@ -134,7 +113,7 @@ export function InputBar({
                 strokeLinecap="round"
               />
             </svg>
-            {isListening ? '듣기 중지' : '듣기'}
+            {voiceChatEnabled ? (isUserSpeaking ? '말씀 듣는 중' : '음성 대화 켜짐') : '음성 대화 꺼짐'}
           </button>
 
           <button
@@ -161,7 +140,7 @@ export function InputBar({
                 strokeLinecap="round"
               />
             </svg>
-            {speakEnabled ? '읽기 켜짐' : '읽기 꺼짐'}
+            {speakEnabled ? '음성 응답 켜짐' : '음성 응답 꺼짐'}
           </button>
 
           <button
